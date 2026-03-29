@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item
+        android:id="@+id/navigation_home"
+        android:icon="@android:drawable/ic_menu_recent_history"
+        android:title="首页"
+        android:iconTint="@color/primary"
+        android:titleCondensed="首页" />
+
+    <item
+        android:id="@+id/navigation_map"
+        android:icon="@android:drawable/ic_menu_mapmode"
+        android:title="地图"
+        android:iconTint="@color/primary"
+        android:titleCondensed="地图" />
+
+    <item
+        android:id="@+id/navigation_find"
+        android:icon="@android:drawable/ic_search_category_default"
+        android:title="找车位"
+        android:iconTint="@color/primary"
+        android:titleCondensed="找车位" />
+
+    <item
+        android:id="@+id/navigation_profile"
+        android:icon="@android:drawable/ic_menu_myplaces"
+        android:title="我的"
+        android:iconTint="@color/primary"
+        android:titleCondensed="我的" />
+
+</menu>

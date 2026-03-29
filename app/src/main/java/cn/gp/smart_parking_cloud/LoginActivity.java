@@ -1,0 +1,93 @@
+package cn.gp.smart_parking_cloud;
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.google.android.material.button.MaterialButton;
+
+public class LoginActivity extends AppCompatActivity {
+
+    private EditText etPhone;
+    private EditText etPassword;
+    private MaterialButton btnLogin;
+    private TextView tvForgotPassword;
+    private TextView tvRegister;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.login_activity);
+
+        // 初始化控件
+        etPhone = findViewById(R.id.et_phone);
+        etPassword = findViewById(R.id.et_password);
+        btnLogin = findViewById(R.id.btn_login);
+        tvForgotPassword = findViewById(R.id.tv_forgot_password);
+        tvRegister = findViewById(R.id.tv_register);
+
+        // 登录按钮点击事件
+        btnLogin.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String phone = etPhone.getText().toString().trim();
+                String password = etPassword.getText().toString().trim();
+
+                // 验证输入
+                if (phone.isEmpty()) {
+                    Toast.makeText(LoginActivity.this, "请输入手机号", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                if (phone.length() != 11) {
+                    Toast.makeText(LoginActivity.this, "请输入正确的手机号", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                if (password.isEmpty()) {
+                    Toast.makeText(LoginActivity.this, "请输入密码", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                // 模拟登录验证
+                if (phone.equals("19327004984") && password.equals("123456")) {
+                    // 登录成功，保存登录状态
+                    getSharedPreferences("user", MODE_PRIVATE)
+                            .edit()
+                            .putBoolean("isLoggedIn", true)
+                            .putString("userPhone", phone)
+                            .apply();
+
+                    // 跳转到主活动
+                    Intent intent = new Intent(LoginActivity.this, MainActivity.class);
+                    startActivity(intent);
+                    finish();
+                } else {
+                    Toast.makeText(LoginActivity.this, "手机号或密码错误", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+
+        // 忘记密码点击事件
+        tvForgotPassword.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Toast.makeText(LoginActivity.this, "忘记密码功能暂未实现", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        // 立即注册点击事件
+        tvRegister.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Intent intent = new Intent(LoginActivity.this, RegisterActivity.class);
+                startActivity(intent);
+            }
+        });
+    }
+}
