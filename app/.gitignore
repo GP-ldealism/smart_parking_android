@@ -1,7 +1,9 @@
 /build
+/libs
+
 *.class
 *.apk
-*.log
 *.jar
 *.so
 *.aar
+*.log
