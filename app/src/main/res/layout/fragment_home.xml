@@ -50,7 +50,7 @@
                             android:id="@+id/tv_user_phone"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="138****8888"
+                            android:text="193****4984"
                             android:textSize="20sp"
                             android:textColor="@color/white"
                             android:fontFamily="sans-serif-medium" />
@@ -64,12 +64,12 @@
 <!--                        android:background="@drawable/ic_launcher_background"-->
 <!--                        android:backgroundTint="@color/white"-->
 <!--                        android:backgroundTintMode="src_in" />-->
-                    <com.google.android.material.imageview.ShapeableImageView
-                        android:id="@+id/iv_avatar"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:background="@mipmap/ic_launcher"
-                        app:shapeAppearance="@style/ShapeAppearance.App.Circle" />
+<!--                    <com.google.android.material.imageview.ShapeableImageView-->
+<!--                        android:id="@+id/iv_avatar"-->
+<!--                        android:layout_width="48dp"-->
+<!--                        android:layout_height="48dp"-->
+<!--                        android:background="@mipmap/ic_launcher"-->
+<!--                        app:shapeAppearance="@style/ShapeAppearance.App.Circle" />-->
 
                 </LinearLayout>
 

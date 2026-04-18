@@ -1,6 +1,7 @@
 package cn.gp.smart_parking_cloud;
 
 import android.Manifest;
+import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -17,9 +18,10 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
@@ -40,7 +42,6 @@ public class ProfileFragment extends Fragment {
 
     private static final int REQUEST_CODE_PICK_IMAGE = 100;
     private static final int REQUEST_CODE_TAKE_PHOTO = 101;
-    private static final int REQUEST_CODE_PERMISSION = 102;
 
     private ShapeableImageView ivAvatar;
     private TextView tvUserPhone;
@@ -58,13 +59,61 @@ public class ProfileFragment extends Fragment {
 
     private String mCurrentPhotoPath;
     private SharedPreferences sharedPreferences;
+    private SharedPreferences avatarPreferences;
+
+    private final ActivityResultLauncher<String> cameraPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {
+                if (isGranted) {
+                    takePhoto();
+                } else {
+                    Toast.makeText(getContext(), "相机权限被拒绝", Toast.LENGTH_SHORT).show();
+                }
+            });
+
+    private final ActivityResultLauncher<String> galleryPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {
+                if (isGranted) {
+                    pickFromGallery();
+                } else {
+                    Toast.makeText(getContext(), "相册权限被拒绝", Toast.LENGTH_SHORT).show();
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> cameraResultLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                Activity activity = getActivity();
+                if (activity != null && result.getResultCode() == activity.RESULT_OK) {
+                    if (mCurrentPhotoPath != null) {
+                        Bitmap bitmap = BitmapFactory.decodeFile(mCurrentPhotoPath);
+                        saveAvatar(bitmap);
+                    }
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> galleryResultLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                Activity activity = getActivity();
+                if (activity != null && result.getResultCode() == activity.RESULT_OK && result.getData() != null) {
+                    Uri selectedImage = result.getData().getData();
+                    try {
+                        Bitmap bitmap = MediaStore.Images.Media.getBitmap(
+                                requireContext().getContentResolver(), selectedImage);
+                        saveAvatar(bitmap);
+                    } catch (IOException e) {
+                        Toast.makeText(getContext(), "图片加载失败", Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
 
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_profile, container, false);
 
+        if (getContext() == null || getActivity() == null) return view;
+
         sharedPreferences = getActivity().getSharedPreferences("user", getActivity().MODE_PRIVATE);
+        avatarPreferences = getActivity().getSharedPreferences("avatar", getActivity().MODE_PRIVATE);
 
         ivAvatar = view.findViewById(R.id.iv_avatar);
         tvUserPhone = view.findViewById(R.id.tv_user_phone);
@@ -168,6 +217,8 @@ public class ProfileFragment extends Fragment {
     }
 
     private void showAvatarPickDialog() {
+        if (getContext() == null) return;
+
         BottomSheetDialog bottomSheetDialog = new BottomSheetDialog(getContext());
         View bottomView = getLayoutInflater().inflate(R.layout.dialog_avatar_pick, null);
         bottomSheetDialog.setContentView(bottomView);
@@ -179,7 +230,7 @@ public class ProfileFragment extends Fragment {
             @Override
             public void onClick(View v) {
                 bottomSheetDialog.dismiss();
-                takePhoto();
+                checkCameraAndTakePhoto();
             }
         });
 
@@ -187,64 +238,71 @@ public class ProfileFragment extends Fragment {
             @Override
             public void onClick(View v) {
                 bottomSheetDialog.dismiss();
-                pickFromGallery();
+                checkGalleryAndPick();
             }
         });
 
         bottomSheetDialog.show();
     }
 
-    private void takePhoto() {
-        if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.CAMERA)
+    private void checkCameraAndTakePhoto() {
+        if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.CAMERA)
                 != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(getActivity(),
-                    new String[]{Manifest.permission.CAMERA},
-                    REQUEST_CODE_PERMISSION);
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA);
         } else {
-            Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-            if (takePictureIntent.resolveActivity(getActivity().getPackageManager()) != null) {
-                File photoFile = null;
-                try {
-                    photoFile = createImageFile();
-                } catch (IOException ex) {
-                    Toast.makeText(getContext(), "创建照片文件失败", Toast.LENGTH_SHORT).show();
-                }
-                if (photoFile != null) {
-                    Uri photoURI = FileProvider.getUriForFile(getContext(),
-                            "cn.gp.smart_parking_cloud_android.fileprovider",
-                            photoFile);
-                    takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, photoURI);
-                    startActivityForResult(takePictureIntent, REQUEST_CODE_TAKE_PHOTO);
-                }
+            takePhoto();
+        }
+    }
+
+    private void checkGalleryAndPick() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.READ_MEDIA_IMAGES)
+                    != PackageManager.PERMISSION_GRANTED) {
+                galleryPermissionLauncher.launch(Manifest.permission.READ_MEDIA_IMAGES);
+            } else {
+                pickFromGallery();
+            }
+        } else {
+            if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.READ_EXTERNAL_STORAGE)
+                    != PackageManager.PERMISSION_GRANTED) {
+                galleryPermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE);
+            } else {
+                pickFromGallery();
+            }
+        }
+    }
+
+    private void takePhoto() {
+        if (getContext() == null || getActivity() == null) return;
+
+        Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        if (takePictureIntent.resolveActivity(getActivity().getPackageManager()) != null) {
+            File photoFile = null;
+            try {
+                photoFile = createImageFile();
+            } catch (IOException ex) {
+                Toast.makeText(getContext(), "创建照片文件失败", Toast.LENGTH_SHORT).show();
+            }
+            if (photoFile != null) {
+                Uri photoURI = FileProvider.getUriForFile(requireContext(),
+                        "cn.gp.smart_parking_cloud.fileprovider",
+                        photoFile);
+                takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, photoURI);
+                cameraResultLauncher.launch(takePictureIntent);
             }
         }
     }
 
     private void pickFromGallery() {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_MEDIA_IMAGES)
-                    != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(getActivity(),
-                        new String[]{Manifest.permission.READ_MEDIA_IMAGES},
-                        REQUEST_CODE_PERMISSION);
-            } else {
-                Intent intent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
-                startActivityForResult(intent, REQUEST_CODE_PICK_IMAGE);
-            }
-        } else {
-            if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_EXTERNAL_STORAGE)
-                    != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(getActivity(),
-                        new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
-                        REQUEST_CODE_PERMISSION);
-            } else {
-                Intent intent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
-                startActivityForResult(intent, REQUEST_CODE_PICK_IMAGE);
-            }
-        }
+        if (getContext() == null) return;
+
+        Intent intent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+        galleryResultLauncher.launch(intent);
     }
 
     private File createImageFile() throws IOException {
+        if (getActivity() == null) throw new IOException("Activity is null");
+
         String timeStamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(new Date());
         String imageFileName = "JPEG_" + timeStamp + "_";
         File storageDir = getActivity().getExternalFilesDir(Environment.DIRECTORY_PICTURES);
@@ -254,65 +312,43 @@ public class ProfileFragment extends Fragment {
     }
 
     private void loadAvatar() {
-        String avatarPath = sharedPreferences.getString("avatarPath", null);
+        if (ivAvatar == null || getContext() == null) return;
+
+        String userPhone = sharedPreferences.getString("userPhone", "");
+        android.util.Log.d("ProfileFragment", "loadAvatar: userPhone=" + userPhone);
+        String avatarPath = avatarPreferences.getString("avatar_" + userPhone, null);
+        android.util.Log.d("ProfileFragment", "loadAvatar: avatarPath=" + avatarPath);
         if (avatarPath != null) {
             File imgFile = new File(avatarPath);
+            android.util.Log.d("ProfileFragment", "loadAvatar: file exists=" + imgFile.exists());
             if (imgFile.exists()) {
                 Bitmap myBitmap = BitmapFactory.decodeFile(avatarPath);
                 ivAvatar.setImageBitmap(myBitmap);
+                return;
             }
         }
+        ivAvatar.setImageResource(R.mipmap.ic_launcher);
     }
 
     private void saveAvatar(Bitmap bitmap) {
+        if (getActivity() == null || getContext() == null) return;
+
+        String userPhone = sharedPreferences.getString("userPhone", "");
+        android.util.Log.d("ProfileFragment", "saveAvatar: userPhone=" + userPhone);
         try {
-            File file = new File(getActivity().getFilesDir(), "avatar.jpg");
+            File file = new File(getActivity().getFilesDir(), "avatar_" + userPhone + ".jpg");
+            android.util.Log.d("ProfileFragment", "saveAvatar: file path=" + file.getAbsolutePath());
             FileOutputStream fos = new FileOutputStream(file);
             bitmap.compress(Bitmap.CompressFormat.JPEG, 90, fos);
             fos.close();
 
-            sharedPreferences.edit().putString("avatarPath", file.getAbsolutePath()).apply();
+            avatarPreferences.edit().putString("avatar_" + userPhone, file.getAbsolutePath()).apply();
+            android.util.Log.d("ProfileFragment", "saveAvatar: saved to avatarPreferences");
 
             ivAvatar.setImageBitmap(bitmap);
             Toast.makeText(getContext(), "头像更新成功", Toast.LENGTH_SHORT).show();
         } catch (IOException e) {
-            Toast.makeText(getContext(), "头像保存失败", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode == getActivity().RESULT_OK) {
-            if (requestCode == REQUEST_CODE_TAKE_PHOTO) {
-                if (mCurrentPhotoPath != null) {
-                    Bitmap bitmap = BitmapFactory.decodeFile(mCurrentPhotoPath);
-                    saveAvatar(bitmap);
-                }
-            } else if (requestCode == REQUEST_CODE_PICK_IMAGE) {
-                Uri selectedImage = data.getData();
-                if (selectedImage != null) {
-                    try {
-                        Bitmap bitmap = MediaStore.Images.Media.getBitmap(
-                                getActivity().getContentResolver(), selectedImage);
-                        saveAvatar(bitmap);
-                    } catch (IOException e) {
-                        Toast.makeText(getContext(), "图片加载失败", Toast.LENGTH_SHORT).show();
-                    }
-                }
-            }
-        }
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQUEST_CODE_PERMISSION) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                Toast.makeText(getContext(), "权限已授权", Toast.LENGTH_SHORT).show();
-            } else {
-                Toast.makeText(getContext(), "权限被拒绝，无法完成操作", Toast.LENGTH_SHORT).show();
-            }
+            Toast.makeText(getContext(), "头像保存失败: " + e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
 }

@@ -156,7 +156,7 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_navigate"
                     android:layout_width="80dp"
-                    android:layout_height="32dp"
+                    android:layout_height="36dp"
                     android:text="导航"
                     android:textSize="12sp"
                     android:textColor="@color/primary"
@@ -169,7 +169,7 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_book"
                     android:layout_width="80dp"
-                    android:layout_height="32dp"
+                    android:layout_height="36dp"
                     android:text="预约"
                     android:textSize="12sp"
                     android:textColor="@color/white"

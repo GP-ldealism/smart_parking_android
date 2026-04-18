@@ -307,6 +307,28 @@ public class HomeFragment extends Fragment {
         navButton.setBackgroundTintList(getResources().getColorStateList(R.color.primary));
         navButton.setCornerRadius(4);
 
+        navButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Bundle bundle = new Bundle();
+                bundle.putInt("parkingId", parkingLot.getId());
+                bundle.putString("parkingName", parkingLot.getName());
+                bundle.putDouble("parkingLat", parkingLot.getLat());
+                bundle.putDouble("parkingLng", parkingLot.getLng());
+                bundle.putString("parkingAddress", parkingLot.getAddress());
+                bundle.putString("parkingPrice", parkingLot.getPrice());
+                bundle.putInt("parkingAvailable", parkingLot.getAvailable());
+                bundle.putInt("parkingTotal", parkingLot.getTotal());
+
+                MapFragment mapFragment = new MapFragment();
+                mapFragment.setArguments(bundle);
+
+                ((MainActivity) getActivity()).getSupportFragmentManager().beginTransaction()
+                        .replace(R.id.nav_host_fragment_activity_main, mapFragment)
+                        .commit();
+            }
+        });
+
         bottomLayout.addView(parkingLayout);
         bottomLayout.addView(navButton);
 

@@ -2,6 +2,7 @@ package cn.gp.smart_parking_cloud;
 
 import android.Manifest;
 import android.content.pm.PackageManager;
+import android.view.MotionEvent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -20,9 +21,11 @@ import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
 import com.amap.api.maps.AMap;
+import com.amap.api.maps.CameraUpdateFactory;
 import com.amap.api.maps.MapView;
 import com.amap.api.maps.model.BitmapDescriptorFactory;
 import com.amap.api.maps.model.LatLng;
+import com.amap.api.maps.model.LatLngBounds;
 import com.amap.api.maps.model.Marker;
 import com.amap.api.maps.model.MarkerOptions;
 import com.amap.api.maps.model.MyLocationStyle;
@@ -56,6 +59,10 @@ public class MapFragment extends Fragment {
 
     private double currentLatitude = 0;
     private double currentLongitude = 0;
+    private boolean isLocating = false;
+    private boolean isFollowingLocation = true;
+    private long lastLocationTime = 0;
+    private static final long LOCATION_THROTTLE_MS = 3000;
 
     private final ActivityResultLauncher<String[]> locationPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
@@ -86,7 +93,44 @@ public class MapFragment extends Fragment {
         loadData();
         addParkingMarkers();
 
+        if (getArguments() != null) {
+            handleParkingNavigation(getArguments());
+        }
+
         return view;
+    }
+
+    private void handleParkingNavigation(Bundle args) {
+        String parkingName = args.getString("parkingName");
+        double parkingLat = args.getDouble("parkingLat");
+        double parkingLng = args.getDouble("parkingLng");
+        String parkingAddress = args.getString("parkingAddress");
+        String parkingPrice = args.getString("parkingPrice");
+        int parkingAvailable = args.getInt("parkingAvailable");
+        int parkingTotal = args.getInt("parkingTotal");
+
+        if (parkingName != null && parkingLat != 0 && parkingLng != 0) {
+            ParkingLot parkingLot = new ParkingLot(
+                    args.getInt("parkingId"),
+                    parkingName,
+                    "",
+                    parkingAvailable,
+                    parkingTotal,
+                    parkingPrice,
+                    0,
+                    parkingAddress,
+                    null,
+                    parkingLat,
+                    parkingLng
+            );
+            selectedParkingLot = parkingLot;
+            showParkingInfo(parkingLot);
+
+            if (aMap != null) {
+                aMap.animateCamera(CameraUpdateFactory.newLatLngZoom(
+                        new LatLng(parkingLat, parkingLng), 17));
+            }
+        }
     }
 
     private void initMap() {
@@ -95,13 +139,25 @@ public class MapFragment extends Fragment {
         }
 
         MyLocationStyle myLocationStyle = new MyLocationStyle();
-        myLocationStyle.myLocationType(MyLocationStyle.LOCATION_TYPE_LOCATION_ROTATE);
+        myLocationStyle.myLocationType(MyLocationStyle.LOCATION_TYPE_MAP_ROTATE);
         myLocationStyle.interval(2000);
+        myLocationStyle.showMyLocation(true);
         aMap.setMyLocationStyle(myLocationStyle);
         aMap.setMyLocationEnabled(true);
 
         aMap.getUiSettings().setZoomControlsEnabled(false);
         aMap.getUiSettings().setMyLocationButtonEnabled(false);
+        aMap.getUiSettings().setRotateGesturesEnabled(true);
+        aMap.getUiSettings().setCompassEnabled(true);
+
+        aMap.setOnMapTouchListener(new AMap.OnMapTouchListener() {
+            @Override
+            public void onTouch(MotionEvent event) {
+                if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                    disableLocationFollowing();
+                }
+            }
+        });
 
         aMap.setOnMarkerClickListener(new AMap.OnMarkerClickListener() {
             @Override
@@ -173,7 +229,19 @@ public class MapFragment extends Fragment {
     }
 
     private void checkAndRequestLocationPermission() {
+        if (isLocating) {
+            Toast.makeText(getContext(), "正在定位中，请稍候", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        long currentTime = System.currentTimeMillis();
+        if (currentTime - lastLocationTime < LOCATION_THROTTLE_MS) {
+            Toast.makeText(getContext(), "操作太频繁，请" + (LOCATION_THROTTLE_MS / 1000) + "秒后再试", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
         if (hasLocationPermission()) {
+            lastLocationTime = currentTime;
             startLocation();
         } else {
             locationPermissionLauncher.launch(new String[]{
@@ -189,9 +257,12 @@ public class MapFragment extends Fragment {
             return;
         }
 
+        isLocating = true;
+
         locationHelper.startLocation(new LocationHelper.LocationCallback() {
             @Override
             public void onLocationSuccess(double latitude, double longitude) {
+                isLocating = false;
                 currentLatitude = latitude;
                 currentLongitude = longitude;
 
@@ -203,6 +274,7 @@ public class MapFragment extends Fragment {
                                     "定位成功: " + latitude + ", " + longitude,
                                     Toast.LENGTH_SHORT).show();
                             moveToCurrentLocation(latitude, longitude);
+                            moveCameraToShowAllParkings(latitude, longitude);
                         }
                     });
                 }
@@ -210,6 +282,7 @@ public class MapFragment extends Fragment {
 
             @Override
             public void onLocationFail(final String error) {
+                isLocating = false;
                 if (getActivity() != null) {
                     getActivity().runOnUiThread(new Runnable() {
                         @Override
@@ -222,10 +295,33 @@ public class MapFragment extends Fragment {
         });
     }
 
+    private void disableLocationFollowing() {
+        isFollowingLocation = false;
+    }
+
     private void moveToCurrentLocation(double latitude, double longitude) {
         if (aMap != null) {
+            isFollowingLocation = true;
             LatLng latLng = new LatLng(latitude, longitude);
-            aMap.animateCamera(com.amap.api.maps.CameraUpdateFactory.newLatLng(latLng));
+            aMap.animateCamera(CameraUpdateFactory.newLatLngZoom(latLng, 16));
+        }
+    }
+
+    private void moveCameraToShowAllParkings(double currentLat, double currentLng) {
+        if (aMap == null || parkingLots == null || parkingLots.isEmpty()) return;
+
+        LatLngBounds.Builder builder = LatLngBounds.builder();
+        builder.include(new LatLng(currentLat, currentLng));
+
+        for (ParkingLot parkingLot : parkingLots) {
+            builder.include(new LatLng(parkingLot.getLat(), parkingLot.getLng()));
+        }
+
+        try {
+            LatLngBounds bounds = builder.build();
+            aMap.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 100));
+        } catch (Exception e) {
+            aMap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(currentLat, currentLng), 14));
         }
     }
 
@@ -246,7 +342,7 @@ public class MapFragment extends Fragment {
         if (parkingLots == null || aMap == null) return;
 
         for (ParkingLot parkingLot : parkingLots) {
-            LatLng position = getParkingLotPosition(parkingLot);
+            LatLng position = new LatLng(parkingLot.getLat(), parkingLot.getLng());
 
             MarkerOptions markerOptions = new MarkerOptions()
                     .position(position)
@@ -258,17 +354,6 @@ public class MapFragment extends Fragment {
             Marker marker = aMap.addMarker(markerOptions);
             marker.setObject(parkingLot);
         }
-    }
-
-    private LatLng getParkingLotPosition(ParkingLot parkingLot) {
-        double baseLat = 39.9042;
-        double baseLon = 116.4074;
-
-        int hash = parkingLot.getName().hashCode();
-        double offsetLat = (hash % 100) * 0.001;
-        double offsetLon = ((hash / 100) % 100) * 0.001;
-
-        return new LatLng(baseLat + offsetLat, baseLon + offsetLon);
     }
 
     private void showParkingInfo(ParkingLot parkingLot) {

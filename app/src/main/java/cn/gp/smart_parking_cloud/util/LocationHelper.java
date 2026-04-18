@@ -86,11 +86,10 @@ public class LocationHelper {
             });
 
             AMapLocationClientOption option = new AMapLocationClientOption();
-            option.setLocationMode(AMapLocationClientOption.AMapLocationMode.Hight_Accuracy);
+            option.setLocationMode(AMapLocationClientOption.AMapLocationMode.Battery_Saving);
             option.setOnceLocation(true);
-            option.setOnceLocationLatest(true);
-//            option.setHttpTimeout(30000);
-            option.setLocationCacheEnable(false);
+            option.setNeedAddress(false);
+//            option.setHttpTimeout(10000);
 
             locationClient.setLocationOption(option);
             locationClient.startLocation();

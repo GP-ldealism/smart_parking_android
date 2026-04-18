@@ -4,7 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/primary"
+    android:background="@drawable/bg3"
     tools:context=".LoginActivity">
 
     <LinearLayout
@@ -20,21 +20,21 @@
             android:layout_gravity="center_horizontal"
             android:layout_marginBottom="32dp">
 
-            <View
-                android:layout_width="80dp"
-                android:layout_height="80dp"
-                android:background="@drawable/ic_launcher_background"
-                android:layout_centerInParent="true"
-                android:id="@+id/logo_bg"
-                android:backgroundTint="@color/white"
-                android:backgroundTintMode="src_in"
-                android:layout_marginTop="-16dp"/>
+<!--            <View-->
+<!--                android:layout_width="80dp"-->
+<!--                android:layout_height="80dp"-->
+<!--                android:background="@drawable/ic_launcher_background"-->
+<!--                android:layout_centerInParent="true"-->
+<!--                android:id="@+id/logo_bg"-->
+<!--                android:backgroundTint="@color/white"-->
+<!--                android:backgroundTintMode="src_in"-->
+<!--                android:layout_marginTop="-16dp"/>-->
 
-            <ImageView
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:src="@mipmap/ic_launcher"
-                android:layout_centerInParent="true"/>
+<!--            <ImageView-->
+<!--                android:layout_width="48dp"-->
+<!--                android:layout_height="48dp"-->
+<!--                android:src="@mipmap/ic_launcher"-->
+<!--                android:layout_centerInParent="true"/>-->
 
         </RelativeLayout>
 
@@ -61,10 +61,9 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/rounded_corner_16dp_white"
+            android:background="@drawable/rounded_corner_16dp_white_alpha"
             android:padding="24dp"
-            android:orientation="vertical"
-            android:elevation="8dp">
+            android:orientation="vertical">
 
             <TextView
                 android:layout_width="wrap_content"
