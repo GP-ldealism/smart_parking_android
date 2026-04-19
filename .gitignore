@@ -1,3 +1,9 @@
+*.log
+*.png
+*.jpej
+.idea
+
+
 *.iml
 .gradle
 /local.properties
