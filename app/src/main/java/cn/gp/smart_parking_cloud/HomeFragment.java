@@ -20,6 +20,7 @@ import java.util.List;
 
 import cn.gp.smart_parking_cloud.model.ParkingLot;
 import cn.gp.smart_parking_cloud.model.DataProvider;
+import cn.gp.smart_parking_cloud.util.UserManager;
 
 public class HomeFragment extends Fragment {
 
@@ -48,9 +49,16 @@ public class HomeFragment extends Fragment {
         llParkingList = view.findViewById(R.id.ll_parking_list);
 
         // 显示用户手机号
-        String userPhone = getActivity().getSharedPreferences("user", getActivity().MODE_PRIVATE)
-                .getString("userPhone", "138****8888");
-        tvUserPhone.setText(userPhone);
+        UserManager userManager = UserManager.getInstance(getActivity());
+        if (userManager.isLoggedIn()) {
+            String userPhone = userManager.getUsername();
+            if (userPhone.isEmpty()) {
+                userPhone = userManager.getPhone();
+            }
+            tvUserPhone.setText(userPhone);
+        } else {
+            tvUserPhone.setText("188****8888");
+        }
 
         // 搜索框点击事件
         rlSearch.setOnClickListener(new View.OnClickListener() {

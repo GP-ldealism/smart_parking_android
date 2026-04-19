@@ -56,6 +56,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Smartparkingcloudandroid"
+        android:usesCleartextTraffic="true"
         tools:targetApi="31">
 
 <!--        高德地图配置-->
@@ -112,6 +113,14 @@
             android:theme="@style/Theme.Smartparkingcloudandroid" />
         <activity
             android:name=".NotificationActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Smartparkingcloudandroid" />
+        <activity
+            android:name=".WalletActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Smartparkingcloudandroid" />
+        <activity
+            android:name=".MyOrderActivity"
             android:exported="false"
             android:theme="@style/Theme.Smartparkingcloudandroid" />
         <activity

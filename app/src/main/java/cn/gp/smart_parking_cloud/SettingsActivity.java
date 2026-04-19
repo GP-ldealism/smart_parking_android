@@ -1,7 +1,7 @@
 package cn.gp.smart_parking_cloud;
 
-import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.ImageView;
@@ -15,6 +15,10 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
+import org.json.JSONObject;
+
+import cn.gp.smart_parking_cloud.util.ApiUtil;
+import cn.gp.smart_parking_cloud.util.UserManager;
 import cn.gp.smart_parking_cloud.widget.ItemSettingsView;
 
 public class SettingsActivity extends AppCompatActivity {
@@ -28,14 +32,10 @@ public class SettingsActivity extends AppCompatActivity {
     private ItemSettingsView itemPrivacy;
     private ItemSettingsView itemVersion;
 
-    private SharedPreferences sharedPreferences;
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
-
-        sharedPreferences = getSharedPreferences("user", MODE_PRIVATE);
 
         initViews();
         setupListeners();
@@ -114,10 +114,8 @@ public class SettingsActivity extends AppCompatActivity {
     private void showModifyPasswordDialog() {
         View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_modify_password, null);
 
-        TextInputLayout tilOldPassword = dialogView.findViewById(R.id.et_old_password);
-        TextInputLayout tilNewPassword = dialogView.findViewById(R.id.et_new_password);
-        TextInputLayout tilConfirmPassword = dialogView.findViewById(R.id.et_confirm_password);
-        TextInputEditText etOldPassword = dialogView.findViewById(R.id.et_old_password);
+        TextInputLayout tilNewPassword = dialogView.findViewById(R.id.til_new_password);
+        TextInputLayout tilConfirmPassword = dialogView.findViewById(R.id.til_confirm_password);
         TextInputEditText etNewPassword = dialogView.findViewById(R.id.et_new_password);
         TextInputEditText etConfirmPassword = dialogView.findViewById(R.id.et_confirm_password);
         MaterialButton btnCancel = dialogView.findViewById(R.id.btn_cancel);
@@ -137,14 +135,8 @@ public class SettingsActivity extends AppCompatActivity {
         btnConfirm.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                String oldPassword = etOldPassword.getText().toString().trim();
                 String newPassword = etNewPassword.getText().toString().trim();
                 String confirmPassword = etConfirmPassword.getText().toString().trim();
-
-                if (oldPassword.isEmpty()) {
-                    tilOldPassword.setError("请输入当前密码");
-                    return;
-                }
 
                 if (newPassword.isEmpty()) {
                     tilNewPassword.setError("请输入新密码");
@@ -161,27 +153,69 @@ public class SettingsActivity extends AppCompatActivity {
                     return;
                 }
 
-                String savedPassword = sharedPreferences.getString("password", "123456");
-
-                if (!oldPassword.equals(savedPassword)) {
-                    tilOldPassword.setError("当前密码错误");
-                    return;
-                }
-
-                sharedPreferences.edit().putString("password", newPassword).apply();
-
-                Toast.makeText(SettingsActivity.this, "密码修改成功", Toast.LENGTH_SHORT).show();
-                dialog.dismiss();
+                modifyPassword(newPassword, dialog);
             }
         });
 
         dialog.show();
     }
 
-    private void loadUserData() {
-        String userPhone = sharedPreferences.getString("userPhone", "138****8888");
+    private void modifyPassword(String newPassword, AlertDialog dialog) {
+        UserManager userManager = UserManager.getInstance(this);
+        int userId = userManager.getUserId();
+        String token = userManager.getAuthorizationHeader();
 
-        itemBindPhone.setValue(userPhone);
+        String endpoint = "/user/update/" + userId;
+        JSONObject jsonBody = new JSONObject();
+        try {
+            jsonBody.put("password", newPassword);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        ApiUtil.put(endpoint, token, jsonBody.toString(), new ApiUtil.ApiCallback() {
+            @Override
+            public void onSuccess(String response) {
+                try {
+                    JSONObject jsonResponse = new JSONObject(response);
+                    int code = jsonResponse.optInt("code", -1);
+                    String message = jsonResponse.optString("message", "修改失败");
+                    runOnUiThread(() -> {
+                        Toast.makeText(SettingsActivity.this, message, Toast.LENGTH_LONG).show();
+                        if (code == 20000) {
+                            Log.d("SettingsActivity", "修改密码成功");
+                            dialog.dismiss();
+                        }
+                    });
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    runOnUiThread(() -> {
+                        Log.d("SettingsActivity", "修改密码失败" + e.getMessage());
+                        Toast.makeText(SettingsActivity.this, "修改失败", Toast.LENGTH_SHORT).show();
+                    });
+                }
+            }
+
+            @Override
+            public void onError(String error) {
+                runOnUiThread(() -> {
+                    Toast.makeText(SettingsActivity.this, "网络错误", Toast.LENGTH_SHORT).show();
+                });
+            }
+        });
+    }
+
+    private void loadUserData() {
+        UserManager userManager = UserManager.getInstance(this);
+        String phone = userManager.getPhone();
+        String username = userManager.getUsername();
+
+        String displayPhone = (phone != null && !phone.isEmpty()) ? phone : username;
+        if (displayPhone != null && displayPhone.length() > 7) {
+            displayPhone = displayPhone.substring(0, 3) + "****" + displayPhone.substring(7);
+        }
+
+        itemBindPhone.setValue(displayPhone != null ? displayPhone : "");
         itemNotification.showRedDot(true);
         itemVersion.setValue("V1.0.0");
     }

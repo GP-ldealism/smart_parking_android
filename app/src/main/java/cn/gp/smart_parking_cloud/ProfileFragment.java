@@ -31,12 +31,17 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.imageview.ShapeableImageView;
 
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+
+import cn.gp.smart_parking_cloud.util.ApiUtil;
+import cn.gp.smart_parking_cloud.util.UserManager;
 
 public class ProfileFragment extends Fragment {
 
@@ -46,6 +51,9 @@ public class ProfileFragment extends Fragment {
     private ShapeableImageView ivAvatar;
     private TextView tvUserPhone;
     private TextView tvMemberLevel;
+    private TextView tvParkingCount;
+    private TextView tvParkingDuration;
+    private TextView tvTotalAmount;
     private MaterialCardView cardVip;
     private LinearLayout llMyCar;
     private LinearLayout llMyWallet;
@@ -118,6 +126,9 @@ public class ProfileFragment extends Fragment {
         ivAvatar = view.findViewById(R.id.iv_avatar);
         tvUserPhone = view.findViewById(R.id.tv_user_phone);
         tvMemberLevel = view.findViewById(R.id.tv_member_level);
+        tvParkingCount = view.findViewById(R.id.tv_parking_count);
+        tvParkingDuration = view.findViewById(R.id.tv_parking_duration);
+        tvTotalAmount = view.findViewById(R.id.tv_total_amount);
         cardVip = view.findViewById(R.id.card_vip);
         llMyCar = view.findViewById(R.id.ll_my_car);
         llMyWallet = view.findViewById(R.id.ll_my_wallet);
@@ -129,10 +140,19 @@ public class ProfileFragment extends Fragment {
         llHelp = view.findViewById(R.id.ll_help);
         btnLogout = view.findViewById(R.id.btn_logout);
 
-        String userPhone = sharedPreferences.getString("userPhone", "138****8888");
-        tvUserPhone.setText(userPhone);
+        UserManager userManager = UserManager.getInstance(getActivity());
+        if (userManager.isLoggedIn()) {
+            String userPhone = userManager.getUsername();
+            if (userPhone.isEmpty()) {
+                userPhone = userManager.getPhone();
+            }
+            tvUserPhone.setText(userPhone);
+        } else {
+            tvUserPhone.setText("188****8888");
+        }
 
         loadAvatar();
+        loadStatistics();
 
         ivAvatar.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -157,7 +177,7 @@ public class ProfileFragment extends Fragment {
         llMyWallet.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                startActivity(new Intent(getContext(), MyWalletActivity.class));
+                startActivity(new Intent(getContext(), WalletActivity.class));
             }
         });
 
@@ -185,7 +205,7 @@ public class ProfileFragment extends Fragment {
         llOrder.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                Toast.makeText(getContext(), "我的订单", Toast.LENGTH_SHORT).show();
+                startActivity(new Intent(getContext(), MyOrderActivity.class));
             }
         });
 
@@ -206,10 +226,14 @@ public class ProfileFragment extends Fragment {
         btnLogout.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                UserManager.getInstance(getActivity()).logout();
                 sharedPreferences.edit().clear().apply();
                 Intent intent = new Intent(getActivity(), LoginActivity.class);
+                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                 startActivity(intent);
-                getActivity().finish();
+                if (getActivity() != null) {
+                    getActivity().finish();
+                }
             }
         });
 
@@ -314,7 +338,11 @@ public class ProfileFragment extends Fragment {
     private void loadAvatar() {
         if (ivAvatar == null || getContext() == null) return;
 
-        String userPhone = sharedPreferences.getString("userPhone", "");
+        UserManager userManager = UserManager.getInstance(getActivity());
+        String userPhone = userManager.getUsername();
+        if (userPhone.isEmpty()) {
+            userPhone = userManager.getPhone();
+        }
         android.util.Log.d("ProfileFragment", "loadAvatar: userPhone=" + userPhone);
         String avatarPath = avatarPreferences.getString("avatar_" + userPhone, null);
         android.util.Log.d("ProfileFragment", "loadAvatar: avatarPath=" + avatarPath);
@@ -330,10 +358,63 @@ public class ProfileFragment extends Fragment {
         ivAvatar.setImageResource(R.mipmap.ic_launcher);
     }
 
+    private void loadStatistics() {
+        if (getContext() == null) return;
+
+        UserManager userManager = UserManager.getInstance(getContext());
+        if (!userManager.isLoggedIn()) {
+            return;
+        }
+
+        int userId = userManager.getUserId();
+        String token = userManager.getAuthorizationHeader();
+
+        String endpoint = "/user/statistics/" + userId;
+        ApiUtil.get(endpoint, token, new ApiUtil.ApiCallback() {
+            @Override
+            public void onSuccess(String response) {
+                if (getContext() == null) return;
+                try {
+                    JSONObject jsonResponse = new JSONObject(response);
+                    int code = jsonResponse.optInt("code", -1);
+                    if (code == 20000) {
+                        JSONObject data = jsonResponse.optJSONObject("data");
+                        if (data != null) {
+                            int totalCount = data.optInt("totalCount", 0);
+                            int totalDurationMinutes = data.optInt("totalDurationMinutes", 0);
+                            double totalAmount = data.optDouble("totalAmount", 0);
+
+                            int hours = totalDurationMinutes / 60;
+                            String durationText = hours > 0 ? hours + "h" : totalDurationMinutes + "m";
+
+                            if (getActivity() != null) {
+                                getActivity().runOnUiThread(() -> {
+                                    tvParkingCount.setText(String.valueOf(totalCount));
+                                    tvParkingDuration.setText(durationText);
+                                    tvTotalAmount.setText(String.format("¥%.0f", totalAmount));
+                                });
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            }
+
+            @Override
+            public void onError(String error) {
+            }
+        });
+    }
+
     private void saveAvatar(Bitmap bitmap) {
         if (getActivity() == null || getContext() == null) return;
 
-        String userPhone = sharedPreferences.getString("userPhone", "");
+        UserManager userManager = UserManager.getInstance(getActivity());
+        String userPhone = userManager.getUsername();
+        if (userPhone.isEmpty()) {
+            userPhone = userManager.getPhone();
+        }
         android.util.Log.d("ProfileFragment", "saveAvatar: userPhone=" + userPhone);
         try {
             File file = new File(getActivity().getFilesDir(), "avatar_" + userPhone + ".jpg");

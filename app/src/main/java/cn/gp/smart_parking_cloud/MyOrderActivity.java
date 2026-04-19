@@ -1,0 +1,197 @@
+package cn.gp.smart_parking_cloud;
+
+import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import cn.gp.smart_parking_cloud.model.ParkingOrder;
+import cn.gp.smart_parking_cloud.util.ApiUtil;
+import cn.gp.smart_parking_cloud.util.UserManager;
+
+public class MyOrderActivity extends AppCompatActivity {
+
+    private ImageView ivBack;
+    private ScrollView scrollView;
+    private LinearLayout llOrderList;
+    private TextView tvEmpty;
+    private List<ParkingOrder> orderList = new ArrayList<>();
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_my_order);
+
+        initViews();
+        setupListeners();
+        loadOrders();
+    }
+
+    private void initViews() {
+        ivBack = findViewById(R.id.iv_back);
+        scrollView = findViewById(R.id.scrollView);
+        llOrderList = findViewById(R.id.ll_order_list);
+        tvEmpty = findViewById(R.id.tv_empty);
+    }
+
+    private void setupListeners() {
+        ivBack.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+    }
+
+    private void loadOrders() {
+        UserManager userManager = UserManager.getInstance(this);
+        if (!userManager.isLoggedIn()) {
+            Toast.makeText(this, "请先登录", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        int userId = userManager.getUserId();
+        String token = userManager.getAuthorizationHeader();
+
+        String endpoint = "/parkingOrder/user?userId=" + userId;
+        ApiUtil.get(endpoint, token, new ApiUtil.ApiCallback() {
+            @Override
+            public void onSuccess(String response) {
+                try {
+                    JSONObject jsonResponse = new JSONObject(response);
+                    int code = jsonResponse.optInt("code", -1);
+                    String message = jsonResponse.optString("message", "");
+
+                    if (code == 20000) {
+                        JSONArray data = jsonResponse.optJSONArray("data");
+                        if (data != null && data.length() > 0) {
+                            parseOrders(data);
+                            runOnUiThread(() -> displayOrders());
+                        } else {
+                            runOnUiThread(() -> showEmptyState());
+                        }
+                    } else {
+                        runOnUiThread(() -> {
+                            Toast.makeText(MyOrderActivity.this, message, Toast.LENGTH_SHORT).show();
+                            showEmptyState();
+                        });
+                    }
+                } catch (JSONException e) {
+                    e.printStackTrace();
+                    runOnUiThread(() -> {
+                        Toast.makeText(MyOrderActivity.this, "数据解析失败", Toast.LENGTH_SHORT).show();
+                        showEmptyState();
+                    });
+                }
+            }
+
+            @Override
+            public void onError(String error) {
+                runOnUiThread(() -> {
+                    Toast.makeText(MyOrderActivity.this, error, Toast.LENGTH_LONG).show();
+                    showEmptyState();
+                });
+            }
+        });
+    }
+
+    private void parseOrders(JSONArray data) {
+        orderList.clear();
+        for (int i = 0; i < data.length(); i++) {
+            try {
+                JSONObject obj = data.getJSONObject(i);
+                ParkingOrder order = new ParkingOrder();
+                order.setId(obj.optInt("id", 0));
+                order.setOrderNo(obj.optString("orderNo", ""));
+                order.setUserId(obj.optInt("userId", 0));
+                order.setParkingLotId(obj.optInt("parkingLotId", 0));
+                order.setSpaceNo(obj.optString("spaceNo", ""));
+                order.setPlateNumber(obj.optString("plateNumber", ""));
+                order.setType(obj.optInt("type", 0));
+                order.setStartTime(obj.optString("startTime", ""));
+                order.setEndTime(obj.optString("endTime", ""));
+                order.setDurationMinutes(obj.optInt("durationMinutes", 0));
+                order.setAmount(obj.optDouble("amount", 0));
+                order.setStatus(obj.optInt("status", 0));
+                orderList.add(order);
+            } catch (JSONException e) {
+                e.printStackTrace();
+            }
+        }
+    }
+
+    private void displayOrders() {
+        llOrderList.removeAllViews();
+
+        for (int i = 0; i < orderList.size(); i++) {
+            ParkingOrder order = orderList.get(i);
+            View itemView = createOrderItemView(order);
+            llOrderList.addView(itemView);
+
+            if (i < orderList.size() - 1) {
+                View divider = new View(this);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, 8);
+                divider.setLayoutParams(params);
+                llOrderList.addView(divider);
+            }
+        }
+    }
+
+    private View createOrderItemView(ParkingOrder order) {
+        View view = LayoutInflater.from(this).inflate(R.layout.item_parking_order, llOrderList, false);
+
+        TextView tvOrderNo = view.findViewById(R.id.tv_order_no);
+        TextView tvStatus = view.findViewById(R.id.tv_status);
+        TextView tvPlateNumber = view.findViewById(R.id.tv_plate_number);
+        TextView tvSpaceAndDuration = view.findViewById(R.id.tv_space_and_duration);
+        TextView tvTime = view.findViewById(R.id.tv_time);
+        TextView tvAmount = view.findViewById(R.id.tv_amount);
+
+        tvOrderNo.setText("订单号: " + order.getOrderNo());
+        tvStatus.setText(order.getStatusText());
+        tvPlateNumber.setText(order.getPlateNumber());
+        tvSpaceAndDuration.setText("车位 " + order.getSpaceNo() + " | " + order.getDurationText());
+        tvTime.setText(formatTime(order.getStartTime()) + " ~ " + formatTime(order.getEndTime()));
+        tvAmount.setText(String.format("¥%.2f", order.getAmount()));
+
+        if (order.getStatus() == 0) {
+            tvStatus.setBackgroundResource(R.drawable.bg_status_pending);
+        } else if (order.getStatus() == 1 || order.getStatus() == 2) {
+            tvStatus.setBackgroundResource(R.drawable.bg_status_success);
+        } else {
+            tvStatus.setBackgroundResource(R.drawable.bg_status_pending);
+        }
+
+        return view;
+    }
+
+    private void showEmptyState() {
+        llOrderList.removeAllViews();
+        tvEmpty.setVisibility(View.VISIBLE);
+    }
+
+    private String formatTime(String time) {
+        if (time == null || time.isEmpty()) {
+            return "";
+        }
+        try {
+            return time.replace("T", " ").substring(0, 19);
+        } catch (Exception e) {
+            return time;
+        }
+    }
+}

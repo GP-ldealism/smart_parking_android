@@ -11,6 +11,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
 
 import cn.gp.smart_parking_cloud.databinding.ActivityMainBinding;
+import cn.gp.smart_parking_cloud.util.UserManager;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -20,12 +21,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // 检查登录状态
-        boolean isLoggedIn = getSharedPreferences("user", MODE_PRIVATE)
-                .getBoolean("isLoggedIn", false);
-
-        if (!isLoggedIn) {
-            // 未登录，跳转到登录页面
+        if (!UserManager.getInstance(this).isLoggedIn()) {
             Intent intent = new Intent(this, LoginActivity.class);
             startActivity(intent);
             finish();

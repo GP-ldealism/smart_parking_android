@@ -44,6 +44,8 @@ dependencies {
     implementation libs.recyclerview
     implementation libs.navigation.fragment
     implementation libs.navigation.ui
+    implementation libs.okhttp
+    implementation libs.gson
     implementation 'com.google.android.material:material:1.9.0'
     // 引入 libs 目录下所有 jar 和 aar 文件(高德地图相关SDK)
     implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])
