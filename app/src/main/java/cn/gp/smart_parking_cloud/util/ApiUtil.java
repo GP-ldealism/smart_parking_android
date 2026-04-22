@@ -15,7 +15,7 @@ import okhttp3.Response;
 
 public class ApiUtil {
     // 192.168.2.8 192.168.2.12
-    private static final String BASE_URL = "http://192.168.2.8:9003/smart-parking";
+    private static final String BASE_URL = "http://192.168.2.9:9003/smart-parking";
     private static final MediaType JSON = MediaType.parse("application/json; charset=UTF-8");
 
     private static OkHttpClient client;

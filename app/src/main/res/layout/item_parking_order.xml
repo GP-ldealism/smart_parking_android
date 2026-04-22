@@ -95,6 +95,15 @@
 
         </LinearLayout>
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_pay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="去支付"
+            android:visibility="gone"
+            style="@style/Widget.Material3.Button.TonalButton" />
+
     </LinearLayout>
 
 </com.google.android.material.card.MaterialCardView>

@@ -11,6 +11,8 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.alipay.sdk.app.EnvUtils;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -19,10 +21,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 import cn.gp.smart_parking_cloud.model.ParkingOrder;
+import cn.gp.smart_parking_cloud.util.AlipayUtil;
 import cn.gp.smart_parking_cloud.util.ApiUtil;
 import cn.gp.smart_parking_cloud.util.UserManager;
 
 public class MyOrderActivity extends AppCompatActivity {
+    private static final String TAG = "MyOrderActivity";
 
     private ImageView ivBack;
     private ScrollView scrollView;
@@ -32,6 +36,8 @@ public class MyOrderActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // 真的坑我   ！！！！！！！！！！！！！！  沙箱测试：必须在支付接口调用前设置
+        EnvUtils.setEnv(EnvUtils.EnvEnum.SANDBOX);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_my_order);
 
@@ -160,6 +166,7 @@ public class MyOrderActivity extends AppCompatActivity {
         TextView tvSpaceAndDuration = view.findViewById(R.id.tv_space_and_duration);
         TextView tvTime = view.findViewById(R.id.tv_time);
         TextView tvAmount = view.findViewById(R.id.tv_amount);
+        com.google.android.material.button.MaterialButton btnPay = view.findViewById(R.id.btn_pay);
 
         tvOrderNo.setText("订单号: " + order.getOrderNo());
         tvStatus.setText(order.getStatusText());
@@ -170,13 +177,73 @@ public class MyOrderActivity extends AppCompatActivity {
 
         if (order.getStatus() == 0) {
             tvStatus.setBackgroundResource(R.drawable.bg_status_pending);
+            btnPay.setVisibility(View.VISIBLE);
+            btnPay.setOnClickListener(v -> startAlipay(order.getId()));
         } else if (order.getStatus() == 1 || order.getStatus() == 2) {
             tvStatus.setBackgroundResource(R.drawable.bg_status_success);
+            btnPay.setVisibility(View.GONE);
         } else {
             tvStatus.setBackgroundResource(R.drawable.bg_status_pending);
+            btnPay.setVisibility(View.GONE);
         }
 
         return view;
+    }
+
+    private void startAlipay(int orderId) {
+        UserManager userManager = UserManager.getInstance(this);
+        String token = userManager.getAuthorizationHeader();
+
+        String endpoint = "/api/alipay/mobile/pay?orderId=" + orderId;
+        ApiUtil.post(endpoint, "{}", token, new ApiUtil.ApiCallback() {
+            @Override
+            public void onSuccess(String response) {
+                try {
+                    JSONObject jsonResponse = new JSONObject(response);
+                    int code = jsonResponse.optInt("code", -1);
+                    String message = jsonResponse.optString("message", "");
+
+                    if (code == 20000) {
+                        String orderInfo = jsonResponse.optString("data", "");
+                        android.util.Log.d("MyOrderActivity", "orderInfo: " + orderInfo);
+                        runOnUiThread(() -> {
+                            AlipayUtil.pay(MyOrderActivity.this, orderInfo, new AlipayUtil.PayCallback() {
+                                @Override
+                                public void onPaySuccess(String resultStatus, String memo) {
+                                    runOnUiThread(() -> {
+                                        Toast.makeText(MyOrderActivity.this, "支付成功", Toast.LENGTH_SHORT).show();
+                                        loadOrders();
+                                    });
+                                }
+
+                                @Override
+                                public void onPayFailure(String errorCode, String errorMsg) {
+                                    runOnUiThread(() -> {
+                                        Toast.makeText(MyOrderActivity.this, "支付失败: " + errorMsg, Toast.LENGTH_SHORT).show();
+                                    });
+                                }
+                            });
+                        });
+                    } else {
+                        runOnUiThread(() -> {
+                            Toast.makeText(MyOrderActivity.this, message, Toast.LENGTH_SHORT).show();
+                        });
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    runOnUiThread(() -> {
+                        Toast.makeText(MyOrderActivity.this, "支付发起失败", Toast.LENGTH_SHORT).show();
+                    });
+                }
+            }
+
+            @Override
+            public void onError(String error) {
+                runOnUiThread(() -> {
+                    Toast.makeText(MyOrderActivity.this, "网络错误", Toast.LENGTH_SHORT).show();
+                });
+            }
+        });
     }
 
     private void showEmptyState() {
