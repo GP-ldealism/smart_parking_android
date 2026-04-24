@@ -14,6 +14,6 @@ public class SmartParkingApplication extends Application {
         super.onCreate();
         
         // 初始化ApiUtil
-//        ApiUtil.init(this);
+        ApiUtil.init(this);
     }
 }

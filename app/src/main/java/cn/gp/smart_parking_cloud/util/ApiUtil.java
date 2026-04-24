@@ -1,5 +1,7 @@
 package cn.gp.smart_parking_cloud.util;
 
+import android.content.Context;
+import android.content.Intent;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
@@ -13,18 +15,42 @@ import okhttp3.Call;
 import okhttp3.Callback;
 import okhttp3.Response;
 
+import cn.gp.smart_parking_cloud.LoginActivity;
+
 public class ApiUtil {
     // 192.168.2.8 192.168.2.12
     private static final String BASE_URL = "http://192.168.2.9:9003/smart-parking";
     private static final MediaType JSON = MediaType.parse("application/json; charset=UTF-8");
 
     private static OkHttpClient client;
+    private static Context applicationContext;
 
     public interface ApiCallback {
         void onSuccess(String response);
         void onError(String error);
     }
 
+    /**
+     * 初始化ApiUtil，需要在Application中调用
+     */
+    public static void init(Context context) {
+        applicationContext = context.getApplicationContext();
+    }
+
+    /**
+     * 处理401错误，清除本地token并跳转登录
+     */
+    private static void handle401Error() {
+        if (applicationContext != null) {
+            // 清除本地用户信息和token
+            UserManager.getInstance(applicationContext).logout();
+            
+            // 跳转到登录页面
+            Intent intent = new Intent(applicationContext, LoginActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            applicationContext.startActivity(intent);
+        }
+    }
     private static OkHttpClient getClient() {
         if (client == null) {
             client = new OkHttpClient.Builder()
@@ -61,6 +87,10 @@ public class ApiUtil {
                     String responseBody = response.body() != null ? response.body().string() : "";
                     callback.onSuccess(responseBody);
                 } else {
+                    // 检查是否是401错误（token过期）
+                    if (response.code() == 401) {
+                        handle401Error();
+                    }
                     String errorBody = response.body() != null ? response.body().string() : "";
                     callback.onError("请求失败: " + response.code() + " - " + errorBody);
                 }
@@ -98,6 +128,10 @@ public class ApiUtil {
                     String responseBody = response.body() != null ? response.body().string() : "";
                     callback.onSuccess(responseBody);
                 } else {
+                    // 检查是否是401错误（token过期）
+                    if (response.code() == 401) {
+                        handle401Error();
+                    }
                     String errorBody = response.body() != null ? response.body().string() : "";
                     callback.onError("请求失败: " + response.code() + " - " + errorBody);
                 }
@@ -133,6 +167,10 @@ public class ApiUtil {
                     String responseBody = response.body() != null ? response.body().string() : "";
                     callback.onSuccess(responseBody);
                 } else {
+                    // 检查是否是401错误（token过期）
+                    if (response.code() == 401) {
+                        handle401Error();
+                    }
                     String errorBody = response.body() != null ? response.body().string() : "";
                     callback.onError("请求失败: " + response.code() + " - " + errorBody);
                 }
