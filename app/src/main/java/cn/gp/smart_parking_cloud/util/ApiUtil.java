@@ -42,8 +42,10 @@ public class ApiUtil {
                 .url(BASE_URL + endpoint)
                 .post(body);
 
+        // 修复：正确添加Bearer前缀
         if (token != null && !token.isEmpty()) {
-            requestBuilder.addHeader("Authorization", token);
+            String authHeader = token.startsWith("Bearer ") ? token : "Bearer " + token;
+            requestBuilder.addHeader("Authorization", authHeader);
         }
 
         Request request = requestBuilder.build();
@@ -76,8 +78,10 @@ public class ApiUtil {
                 .url(BASE_URL + endpoint)
                 .put(body);
 
+        // 修复：正确添加Bearer前缀
         if (token != null && !token.isEmpty()) {
-            requestBuilder.addHeader("Authorization", token);
+            String authHeader = token.startsWith("Bearer ") ? token : "Bearer " + token;
+            requestBuilder.addHeader("Authorization", authHeader);
         }
 
         Request request = requestBuilder.build();
@@ -101,13 +105,19 @@ public class ApiUtil {
         });
     }
 
+    public static void put(String endpoint, String jsonBody, ApiCallback callback) {
+        put(endpoint, null, jsonBody, callback);
+    }
+
     public static void get(String endpoint, String token, ApiCallback callback) {
         Request.Builder requestBuilder = new Request.Builder()
                 .url(BASE_URL + endpoint)
                 .get();
 
+        // 修复：正确添加Bearer前缀
         if (token != null && !token.isEmpty()) {
-            requestBuilder.addHeader("Authorization", token);
+            String authHeader = token.startsWith("Bearer ") ? token : "Bearer " + token;
+            requestBuilder.addHeader("Authorization", authHeader);
         }
 
         Request request = requestBuilder.build();

@@ -62,7 +62,6 @@
 <!--        高德地图配置-->
 <!--        <meta-data android:name="com.amap.api.v2.apikey" android:value="key">-->
 <!--            //开发者申请的key-->
-<!--        </meta-data>-->
         <meta-data
             android:name="com.amap.api.v2.apikey"
             android:value="5a77182f95e340714af3b3771bb0c504" />
