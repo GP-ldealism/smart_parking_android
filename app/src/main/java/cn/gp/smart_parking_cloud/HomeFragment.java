@@ -1,6 +1,7 @@
 package cn.gp.smart_parking_cloud;
 
 import android.os.Bundle;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -23,6 +24,7 @@ import cn.gp.smart_parking_cloud.model.DataProvider;
 import cn.gp.smart_parking_cloud.util.UserManager;
 
 public class HomeFragment extends Fragment {
+    private static final String TAG = "HomeFragment";
 
     private TextView tvUserPhone;
     private RelativeLayout rlSearch;
@@ -36,6 +38,7 @@ public class HomeFragment extends Fragment {
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        Log.d(TAG, "onCreateView: HomeFragment created");
         View view = inflater.inflate(R.layout.fragment_home, container, false);
 
         // 初始化控件
@@ -56,17 +59,20 @@ public class HomeFragment extends Fragment {
                 userPhone = userManager.getPhone();
             }
             tvUserPhone.setText(userPhone);
+            Log.d(TAG, "User logged in: " + userPhone);
         } else {
             tvUserPhone.setText("188****8888");
+            Log.d(TAG, "User not logged in, showing default phone");
         }
 
-        // 搜索框点击事件
+        // 搜索框点击事件 - 跳转到找车位页面
         rlSearch.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                // 跳转到找车位页面
+                Log.d(TAG, "Search clicked, navigating to FindParkingFragment");
+                FindParkingFragment fragment = new FindParkingFragment();
                 ((MainActivity) getActivity()).getSupportFragmentManager().beginTransaction()
-                        .replace(R.id.nav_host_fragment_activity_main, new FindParkingFragment())
+                        .replace(R.id.nav_host_fragment_activity_main, fragment)
                         .commit();
             }
         });
@@ -116,6 +122,7 @@ public class HomeFragment extends Fragment {
         tvMore.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                Log.d(TAG, "More clicked, navigating to MapFragment");
                 // 跳转到地图页面
                 ((MainActivity) getActivity()).getSupportFragmentManager().beginTransaction()
                         .replace(R.id.nav_host_fragment_activity_main, new MapFragment())
@@ -123,7 +130,7 @@ public class HomeFragment extends Fragment {
             }
         });
 
-        // 加载附近停车场数据
+        // 直接加载附近停车场（使用MainActivity的定位信息）
         loadNearbyParkingLots();
 
         return view;
@@ -131,10 +138,12 @@ public class HomeFragment extends Fragment {
 
     // 加载附近停车场数据
     private void loadNearbyParkingLots() {
+        Log.d(TAG, "Loading nearby parking lots");
         List<ParkingLot> parkingLots = DataProvider.getNearbyParkingLots();
 
         // 只显示前3个停车场
         int count = Math.min(parkingLots.size(), 3);
+        Log.d(TAG, "Found " + parkingLots.size() + " parking lots, displaying " + count);
 
         for (int i = 0; i < count; i++) {
             ParkingLot parkingLot = parkingLots.get(i);

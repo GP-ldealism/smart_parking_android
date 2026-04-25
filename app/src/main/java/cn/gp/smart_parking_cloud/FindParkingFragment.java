@@ -1,6 +1,7 @@
 package cn.gp.smart_parking_cloud;
 
 import android.os.Bundle;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -35,6 +36,7 @@ import cn.gp.smart_parking_cloud.util.ApiUtil;
 import cn.gp.smart_parking_cloud.util.UserManager;
 
 public class FindParkingFragment extends Fragment {
+    private static final String TAG = "FindParkingFragment";
 
     private EditText etSearch;
     private Spinner spinnerSort;
@@ -42,6 +44,7 @@ public class FindParkingFragment extends Fragment {
     private TextView tvResultCount;
     private RecyclerView rvParkingList;
     private LinearLayout llEmpty;
+    private MaterialButton btnLocation;
 
     private List<ParkingLot> parkingLots;
     private List<ParkingLot> filteredParkingLots;
@@ -50,6 +53,7 @@ public class FindParkingFragment extends Fragment {
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        Log.d(TAG, "onCreateView: FindParkingFragment created");
         View view = inflater.inflate(R.layout.fragment_find_parking, container, false);
 
         // 初始化控件
@@ -60,25 +64,70 @@ public class FindParkingFragment extends Fragment {
         rvParkingList = view.findViewById(R.id.rv_parking_list);
         llEmpty = view.findViewById(R.id.ll_empty);
 
-        // 加载停车场数据
+        // 直接加载数据（使用MainActivity的定位信息）
         loadParkingLots();
 
         return view;
     }
 
     private void loadParkingLots() {
-        parkingLots = DataProvider.getParkingLotsForFind();
-        filteredParkingLots = new ArrayList<>(parkingLots);
+        Log.d(TAG, "loadParkingLots: Loading parking lots");
+        UserManager userManager = UserManager.getInstance(requireContext());
+        String token = userManager.getAuthorizationHeader();
+        int userId = userManager.getUserId();
 
-        if (adapter != null) {
-            adapter.notifyDataSetChanged();
+        // 调用智能推荐接口，传递定位信息（从MainActivity获取）
+        String endpoint = "/algorithm/recommend?userId=" + userId + "&count=10";
+        MainActivity mainActivity = (MainActivity) getActivity();
+        if (mainActivity != null && mainActivity.hasLocation()) {
+            endpoint += "&latitude=" + mainActivity.getCurrentLatitude() + "&longitude=" + mainActivity.getCurrentLongitude();
+            Log.d(TAG, "Using location: " + mainActivity.getCurrentLatitude() + ", " + mainActivity.getCurrentLongitude());
         } else {
-            rvParkingList.setLayoutManager(new LinearLayoutManager(getContext()));
-            adapter = new ParkingAdapter(filteredParkingLots);
-            rvParkingList.setAdapter(adapter);
+            Log.d(TAG, "No location available from MainActivity");
         }
 
-        updateResultCount();
+        ApiUtil.get(endpoint, token, new ApiUtil.ApiCallback() {
+            @Override
+            public void onSuccess(String response) {
+                if (getContext() == null) return;
+                try {
+                    JSONObject jsonResponse = new JSONObject(response);
+                    int code = jsonResponse.optInt("code", -1);
+                    if (code == 20000) {
+                        JSONArray data = jsonResponse.optJSONArray("data");
+                        if (data != null) {
+                            parkingLots = parseRecommendResults(data);
+                            filteredParkingLots = new ArrayList<>(parkingLots);
+
+                            requireActivity().runOnUiThread(() -> {
+                                if (adapter != null) {
+                                    adapter.notifyDataSetChanged();
+                                } else {
+                                    rvParkingList.setLayoutManager(new LinearLayoutManager(getContext()));
+                                    adapter = new ParkingAdapter(filteredParkingLots);
+                                    rvParkingList.setAdapter(adapter);
+                                }
+                                updateResultCount();
+                            });
+                        }
+                    } else {
+                        // 推荐接口失败，使用本地数据
+                        loadLocalParkingLots();
+                    }
+                } catch (JSONException e) {
+                    e.printStackTrace();
+                    // 解析失败，使用本地数据
+                    loadLocalParkingLots();
+                }
+            }
+
+            @Override
+            public void onError(String error) {
+                if (getContext() == null) return;
+                // 网络错误，使用本地数据
+                loadLocalParkingLots();
+            }
+        });
 
         // 搜索框文本变化监听
         etSearch.addTextChangedListener(new android.text.TextWatcher() {
@@ -88,7 +137,14 @@ public class FindParkingFragment extends Fragment {
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                filterParkingLots(s.toString());
+                String query = s.toString().trim();
+                if (query.length() >= 2) {
+                    // 输入超过2个字符时调用后端搜索
+                    searchParkingLots(query);
+                } else if (query.isEmpty()) {
+                    // 清空时重新加载推荐列表
+                    loadParkingLots();
+                }
             }
 
             @Override
@@ -104,8 +160,63 @@ public class FindParkingFragment extends Fragment {
                 // 这里可以添加实际的筛选逻辑
             }
         });
+    }
 
+    private void loadLocalParkingLots() {
+        parkingLots = DataProvider.getParkingLotsForFind();
+        filteredParkingLots = new ArrayList<>(parkingLots);
 
+        if (adapter != null) {
+            adapter.notifyDataSetChanged();
+        } else {
+            rvParkingList.setLayoutManager(new LinearLayoutManager(getContext()));
+            adapter = new ParkingAdapter(filteredParkingLots);
+            rvParkingList.setAdapter(adapter);
+        }
+
+        updateResultCount();
+    }
+
+    private List<ParkingLot> parseRecommendResults(JSONArray data) throws JSONException {
+        List<ParkingLot> lots = new ArrayList<>();
+        for (int i = 0; i < data.length(); i++) {
+            JSONObject item = data.getJSONObject(i);
+            ParkingLot lot = new ParkingLot();
+            lot.setId((int) item.optLong("parkingLotId"));
+            lot.setName(item.optString("parkingLotName"));
+            lot.setAddress(item.optString("address"));
+
+            // 解析距离（单位：米）
+            double distance = item.optDouble("distance", 0);
+            lot.setDistanceValue(distance); // 保存原始距离值用于排序
+            if (distance > 1000) {
+                lot.setDistance(String.format("%.1f公里", distance / 1000));
+            } else {
+                lot.setDistance(String.format("%.0f米", distance));
+            }
+
+            // 解析费率（元/小时）
+            double rate = item.optDouble("rate", 0);
+            lot.setRate(rate);
+            lot.setPrice(String.format("%.2f元/小时", rate));
+
+            // 解析空闲车位
+            int freeSpace = item.optInt("freeSpace", 0);
+            int totalSpace = item.optInt("totalSpace", 0);
+            lot.setFreeSpace(freeSpace);
+            lot.setTotalSpace(totalSpace);
+            lot.setAvailable(freeSpace);
+            lot.setTotal(totalSpace);
+
+            lot.setScore(item.optDouble("score"));
+            lot.setTip(item.optString("tip"));
+            lots.add(lot);
+        }
+
+        // 按距离升序排序
+        java.util.Collections.sort(lots, (a, b) -> Double.compare(a.getDistanceValue(), b.getDistanceValue()));
+
+        return lots;
     }
 
     // 过滤停车场列表
@@ -217,14 +328,15 @@ public class FindParkingFragment extends Fragment {
     }
 
     private void getDefaultCarPlateAndCreateOrder(ParkingLot parkingLot, String spaceNo) {
-        android.util.Log.d("FindParkingFragment", "开始获取车牌并创建订单");
+        android.util.Log.d("FindParkingFragment", "开始获取可用车辆并创建订单");
         UserManager userManager = UserManager.getInstance(requireContext());
         int userId = userManager.getUserId();
         String token = userManager.getAuthorizationHeader();
 
         android.util.Log.d("FindParkingFragment", "userId: " + userId + ", token: " + (token != null ? "存在" : "null"));
 
-        String endpoint = "/userManagement/" + userId + "/plates";
+        // 获取可用车辆列表（排除已预约的车辆）
+        String endpoint = "/userManagement/" + userId + "/plates/available";
         ApiUtil.get(endpoint, token, new ApiUtil.ApiCallback() {
             @Override
             public void onSuccess(String response) {
@@ -233,21 +345,24 @@ public class FindParkingFragment extends Fragment {
                     int code = jsonResponse.optInt("code", -1);
                     if (code == 20000) {
                         JSONArray data = jsonResponse.optJSONArray("data");
-                        String defaultPlate = null;
-                        if (data != null) {
+                        if (data != null && data.length() > 0) {
+                            // 解析可用车辆列表
+                            List<String> availablePlates = new ArrayList<>();
+                            List<String> plateNumbers = new ArrayList<>();
                             for (int i = 0; i < data.length(); i++) {
                                 JSONObject obj = data.getJSONObject(i);
-                                if (obj.optInt("isDefault", 0) == 1) {
-                                    defaultPlate = obj.optString("plateNumber", "");
-                                    break;
-                                }
+                                String plateNumber = obj.optString("plateNumber", "");
+                                int isDefault = obj.optInt("isDefault", 0);
+                                String displayText = plateNumber + (isDefault == 1 ? " (默认)" : "");
+                                availablePlates.add(displayText);
+                                plateNumbers.add(plateNumber);
                             }
-                            if (defaultPlate == null && data.length() > 0) {
-                                defaultPlate = data.getJSONObject(0).optString("plateNumber", "");
-                            }
+                            
+                            // 弹框选择车辆
+                            requireActivity().runOnUiThread(() -> showCarSelectionDialog(parkingLot, spaceNo, availablePlates, plateNumbers));
+                        } else {
+                            requireActivity().runOnUiThread(() -> Toast.makeText(requireContext(), "暂无可用车辆，请先添加车辆", Toast.LENGTH_LONG).show());
                         }
-                        final String plateNumber = defaultPlate;
-                        requireActivity().runOnUiThread(() -> createOrder(parkingLot, spaceNo, plateNumber));
                     } else {
                         requireActivity().runOnUiThread(() -> Toast.makeText(requireContext(), "获取车辆信息失败", Toast.LENGTH_LONG).show());
                     }
@@ -262,6 +377,19 @@ public class FindParkingFragment extends Fragment {
                 requireActivity().runOnUiThread(() -> Toast.makeText(requireContext(), "网络错误：" + error, Toast.LENGTH_LONG).show());
             }
         });
+    }
+
+    private void showCarSelectionDialog(ParkingLot parkingLot, String spaceNo, List<String> availablePlates, List<String> plateNumbers) {
+        String[] plateArray = availablePlates.toArray(new String[0]);
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("选择车辆")
+                .setItems(plateArray, (dialog, which) -> {
+                    String selectedPlate = plateNumbers.get(which);
+                    android.util.Log.d("FindParkingFragment", "选择车辆: " + selectedPlate);
+                    createOrder(parkingLot, spaceNo, selectedPlate);
+                })
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     private void createOrder(ParkingLot parkingLot, String spaceNo, String plateNumber) {
@@ -311,9 +439,165 @@ public class FindParkingFragment extends Fragment {
             @Override
             public void onError(String error) {
                 android.util.Log.d("FindParkingFragment", "创建订单错误: " + error);
-                requireActivity().runOnUiThread(() -> Toast.makeText(requireContext(), "网络错误：" + error, Toast.LENGTH_LONG).show());
+                requireActivity().runOnUiThread(() -> Toast.makeText(requireContext(), "网络错误", Toast.LENGTH_LONG).show());
             }
         });
+    }
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+    }
+
+    private void searchParkingLots(String query) {
+        UserManager userManager = UserManager.getInstance(requireContext());
+        String token = userManager.getAuthorizationHeader();
+
+        // 调用后端搜索接口（从MainActivity获取定位信息）
+        String endpoint = "/parkingLot/search?name=" + query;
+        MainActivity mainActivity = (MainActivity) getActivity();
+        if (mainActivity != null && mainActivity.hasLocation()) {
+            endpoint += "&latitude=" + mainActivity.getCurrentLatitude() + "&longitude=" + mainActivity.getCurrentLongitude();
+        }
+
+        android.util.Log.d("FindParkingFragment", "搜索接口: " + endpoint);
+
+        ApiUtil.get(endpoint, token, new ApiUtil.ApiCallback() {
+            @Override
+            public void onSuccess(String response) {
+                if (getContext() == null) return;
+                android.util.Log.d("FindParkingFragment", "搜索响应: " + response);
+                try {
+                    JSONObject jsonResponse = new JSONObject(response);
+                    int code = jsonResponse.optInt("code", -1);
+                    if (code == 20000) {
+                        JSONArray data = jsonResponse.optJSONArray("data");
+                        if (data != null) {
+                            android.util.Log.d("FindParkingFragment", "搜索结果数量: " + data.length());
+                            parkingLots = parseSearchResults(data);
+                            filteredParkingLots = new ArrayList<>(parkingLots);
+                            android.util.Log.d("FindParkingFragment", "解析后停车场数量: " + parkingLots.size());
+
+                            requireActivity().runOnUiThread(() -> {
+                                if (adapter != null) {
+                                    adapter = new ParkingAdapter(filteredParkingLots);
+                                    rvParkingList.setAdapter(adapter);
+                                } else {
+                                    rvParkingList.setLayoutManager(new LinearLayoutManager(getContext()));
+                                    adapter = new ParkingAdapter(filteredParkingLots);
+                                    rvParkingList.setAdapter(adapter);
+                                }
+                                updateResultCount();
+                            });
+                        } else {
+                            android.util.Log.d("FindParkingFragment", "搜索结果为空");
+                            requireActivity().runOnUiThread(() -> {
+                                parkingLots = new ArrayList<>();
+                                filteredParkingLots = new ArrayList<>();
+                                if (adapter != null) {
+                                    adapter = new ParkingAdapter(filteredParkingLots);
+                                    rvParkingList.setAdapter(adapter);
+                                }
+                                updateResultCount();
+                            });
+                        }
+                    } else {
+                        android.util.Log.d("FindParkingFragment", "搜索失败，code: " + code);
+                        // 搜索失败，显示空列表
+                        requireActivity().runOnUiThread(() -> {
+                            parkingLots = new ArrayList<>();
+                            filteredParkingLots = new ArrayList<>();
+                            if (adapter != null) {
+                                adapter = new ParkingAdapter(filteredParkingLots);
+                                rvParkingList.setAdapter(adapter);
+                            }
+                            updateResultCount();
+                        });
+                    }
+                } catch (JSONException e) {
+                    android.util.Log.e("FindParkingFragment", "解析JSON失败", e);
+                }
+            }
+
+            @Override
+            public void onError(String error) {
+                if (getContext() == null) return;
+                android.util.Log.e("FindParkingFragment", "搜索请求失败: " + error);
+                // 网络错误，显示空列表
+                requireActivity().runOnUiThread(() -> {
+                    parkingLots = new ArrayList<>();
+                    filteredParkingLots = new ArrayList<>();
+                    if (adapter != null) {
+                        adapter = new ParkingAdapter(filteredParkingLots);
+                        rvParkingList.setAdapter(adapter);
+                    }
+                    updateResultCount();
+                });
+            }
+        });
+    }
+
+    private List<ParkingLot> parseSearchResults(JSONArray data) throws JSONException {
+        List<ParkingLot> lots = new ArrayList<>();
+        MainActivity mainActivity = (MainActivity) getActivity();
+        double currentLat = mainActivity != null ? mainActivity.getCurrentLatitude() : 0;
+        double currentLng = mainActivity != null ? mainActivity.getCurrentLongitude() : 0;
+
+        for (int i = 0; i < data.length(); i++) {
+            JSONObject item = data.getJSONObject(i);
+            ParkingLot lot = new ParkingLot();
+            lot.setId((int) item.optLong("id"));
+            lot.setName(item.optString("name"));
+            lot.setAddress(item.optString("address"));
+
+            // 计算距离（如果有定位信息）
+            if (currentLat != 0 && currentLng != 0 &&
+                item.optDouble("latitude") != 0 && item.optDouble("longitude") != 0) {
+                double distance = calculateDistance(
+                    currentLat, currentLng,
+                    item.optDouble("latitude"), item.optDouble("longitude")
+                );
+                lot.setDistanceValue(distance);
+                if (distance > 1000) {
+                    lot.setDistance(String.format("%.1f公里", distance / 1000));
+                } else {
+                    lot.setDistance(String.format("%.0f米", distance));
+                }
+            } else {
+                lot.setDistance("未知");
+                lot.setDistanceValue(Double.MAX_VALUE);
+            }
+
+            // 解析费率
+            double rate = item.optDouble("rate", 0);
+            lot.setRate(rate);
+            lot.setPrice(String.format("%.2f元/小时", rate));
+
+            // 解析空闲车位
+            int freeSpace = item.optInt("freeSpace", 0);
+            int totalSpace = item.optInt("totalSpace", 0);
+            lot.setFreeSpace(freeSpace);
+            lot.setTotalSpace(totalSpace);
+            lot.setAvailable(freeSpace);
+            lot.setTotal(totalSpace);
+
+            lots.add(lot);
+        }
+
+        // 按距离升序排序
+        java.util.Collections.sort(lots, (a, b) -> Double.compare(a.getDistanceValue(), b.getDistanceValue()));
+
+        return lots;
+    }
+
+    private double calculateDistance(double lat1, double lon1, double lat2, double lon2) {
+        double dlat = Math.toRadians(lat2 - lat1);
+        double dlon = Math.toRadians(lon2 - lon1);
+        double a = Math.sin(dlat / 2) * Math.sin(dlat / 2) +
+                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+                Math.sin(dlon / 2) * Math.sin(dlon / 2);
+        double c = 2 * Math.asin(Math.sqrt(a));
+        return 6371 * c * 1000; // 返回米
     }
 
     // 停车场适配器

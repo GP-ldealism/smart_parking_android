@@ -6,6 +6,7 @@ public class ParkingLot {
     private int id;
     private String name;
     private String distance;
+    private double distanceValue; // 原始距离值（米），用于排序
     private int available;
     private int total;
     private String price;
@@ -14,6 +15,11 @@ public class ParkingLot {
     private List<String> features;
     private double lat;
     private double lng;
+    private double rate;
+    private int freeSpace;
+    private int totalSpace;
+    private double score;
+    private String tip;
 
     public ParkingLot(int id, String name, String distance, int available, int total, String price, double rating, String address, List<String> features, double lat, double lng) {
         this.id = id;
@@ -27,6 +33,9 @@ public class ParkingLot {
         this.features = features;
         this.lat = lat;
         this.lng = lng;
+    }
+
+    public ParkingLot() {
     }
 
     public int getId() {
@@ -51,6 +60,14 @@ public class ParkingLot {
 
     public void setDistance(String distance) {
         this.distance = distance;
+    }
+
+    public double getDistanceValue() {
+        return distanceValue;
+    }
+
+    public void setDistanceValue(double distanceValue) {
+        this.distanceValue = distanceValue;
     }
 
     public int getAvailable() {
@@ -115,5 +132,45 @@ public class ParkingLot {
 
     public void setLng(double lng) {
         this.lng = lng;
+    }
+
+    public double getRate() {
+        return rate;
+    }
+
+    public void setRate(double rate) {
+        this.rate = rate;
+    }
+
+    public int getFreeSpace() {
+        return freeSpace;
+    }
+
+    public void setFreeSpace(int freeSpace) {
+        this.freeSpace = freeSpace;
+    }
+
+    public int getTotalSpace() {
+        return totalSpace;
+    }
+
+    public void setTotalSpace(int totalSpace) {
+        this.totalSpace = totalSpace;
+    }
+
+    public double getScore() {
+        return score;
+    }
+
+    public void setScore(double score) {
+        this.score = score;
+    }
+
+    public String getTip() {
+        return tip;
+    }
+
+    public void setTip(String tip) {
+        this.tip = tip;
     }
 }

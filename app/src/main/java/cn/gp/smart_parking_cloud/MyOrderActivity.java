@@ -167,27 +167,141 @@ public class MyOrderActivity extends AppCompatActivity {
         TextView tvTime = view.findViewById(R.id.tv_time);
         TextView tvAmount = view.findViewById(R.id.tv_amount);
         com.google.android.material.button.MaterialButton btnPay = view.findViewById(R.id.btn_pay);
+        com.google.android.material.button.MaterialButton btnCancel = view.findViewById(R.id.btn_cancel);
 
         tvOrderNo.setText("订单号: " + order.getOrderNo());
         tvStatus.setText(order.getStatusText());
         tvPlateNumber.setText(order.getPlateNumber());
         tvSpaceAndDuration.setText("车位 " + order.getSpaceNo() + " | " + order.getDurationText());
-        tvTime.setText(formatTime(order.getStartTime()) + " ~ " + formatTime(order.getEndTime()));
+        
+        // 处理时间显示：如果结束时间为空，显示"持续计时中"
+        String startTimeStr = formatTime(order.getStartTime());
+        String endTimeStr = formatTime(order.getEndTime());
+        if (endTimeStr.isEmpty()) {
+            endTimeStr = "持续计时中";
+        }
+        tvTime.setText(startTimeStr + " ~ " + endTimeStr);
+        
         tvAmount.setText(String.format("¥%.2f", order.getAmount()));
 
         if (order.getStatus() == 0) {
             tvStatus.setBackgroundResource(R.drawable.bg_status_pending);
             btnPay.setVisibility(View.VISIBLE);
+            btnCancel.setVisibility(View.VISIBLE);
             btnPay.setOnClickListener(v -> startAlipay(order.getId()));
+            btnCancel.setOnClickListener(v -> cancelOrder(order.getId()));
         } else if (order.getStatus() == 1 || order.getStatus() == 2) {
             tvStatus.setBackgroundResource(R.drawable.bg_status_success);
             btnPay.setVisibility(View.GONE);
+            btnCancel.setVisibility(View.GONE);
         } else {
             tvStatus.setBackgroundResource(R.drawable.bg_status_pending);
             btnPay.setVisibility(View.GONE);
+            btnCancel.setVisibility(View.GONE);
         }
 
+        // 点击整个卡片跳转到详情页
+        view.setOnClickListener(v -> {
+            android.content.Intent intent = new android.content.Intent(this, OrderDetailActivity.class);
+            intent.putExtra("orderId", order.getId());
+            startActivity(intent);
+        });
+
         return view;
+    }
+
+    private void cancelOrder(int orderId) {
+        // 先获取订单详情，检查是否可以取消
+        UserManager userManager = UserManager.getInstance(this);
+        String token = userManager.getAuthorizationHeader();
+
+        String endpoint = "/parkingOrder/" + orderId;
+        ApiUtil.get(endpoint, token, new ApiUtil.ApiCallback() {
+            @Override
+            public void onSuccess(String response) {
+                try {
+                    JSONObject jsonResponse = new JSONObject(response);
+                    int code = jsonResponse.optInt("code", -1);
+                    if (code == 20000) {
+                        JSONObject data = jsonResponse.optJSONObject("data");
+                        if (data != null) {
+                            int status = data.optInt("status", -1);
+                            int durationMinutes = data.optInt("durationMinutes", 0);
+                            
+                            // 检查订单状态
+                            if (status != 0) {
+                                runOnUiThread(() -> {
+                                    Toast.makeText(MyOrderActivity.this, "订单状态不允许取消", Toast.LENGTH_SHORT).show();
+                                });
+                                return;
+                            }
+                            
+                            // 检查是否在10分钟内
+                            if (durationMinutes > 10) {
+                                runOnUiThread(() -> {
+                                    Toast.makeText(MyOrderActivity.this, "预约成功后超过10分钟，不可取消订单", Toast.LENGTH_SHORT).show();
+                                });
+                                return;
+                            }
+                            
+                            // 通过校验，执行取消操作
+                            performCancelOrder(orderId, token);
+                        }
+                    } else {
+                        runOnUiThread(() -> {
+                            Toast.makeText(MyOrderActivity.this, "获取订单信息失败", Toast.LENGTH_SHORT).show();
+                        });
+                    }
+                } catch (JSONException e) {
+                    e.printStackTrace();
+                    runOnUiThread(() -> {
+                        Toast.makeText(MyOrderActivity.this, "数据解析失败", Toast.LENGTH_SHORT).show();
+                    });
+                }
+            }
+
+            @Override
+            public void onError(String error) {
+                runOnUiThread(() -> {
+                    Toast.makeText(MyOrderActivity.this, "网络错误", Toast.LENGTH_SHORT).show();
+                });
+            }
+        });
+    }
+
+    private void performCancelOrder(int orderId, String token) {
+        String endpoint = "/parkingOrder/" + orderId + "/cancel";
+        ApiUtil.post(endpoint, "{}", token, new ApiUtil.ApiCallback() {
+            @Override
+            public void onSuccess(String response) {
+                try {
+                    JSONObject jsonResponse = new JSONObject(response);
+                    int code = jsonResponse.optInt("code", -1);
+                    String message = jsonResponse.optString("message", "");
+
+                    runOnUiThread(() -> {
+                        if (code == 20000) {
+                            Toast.makeText(MyOrderActivity.this, "订单取消成功", Toast.LENGTH_SHORT).show();
+                            loadOrders();
+                        } else {
+                            Toast.makeText(MyOrderActivity.this, message, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                } catch (JSONException e) {
+                    e.printStackTrace();
+                    runOnUiThread(() -> {
+                        Toast.makeText(MyOrderActivity.this, "取消订单失败", Toast.LENGTH_SHORT).show();
+                    });
+                }
+            }
+
+            @Override
+            public void onError(String error) {
+                runOnUiThread(() -> {
+                    Toast.makeText(MyOrderActivity.this, "网络错误", Toast.LENGTH_SHORT).show();
+                });
+            }
+        });
     }
 
     private void startAlipay(int orderId) {
@@ -252,7 +366,7 @@ public class MyOrderActivity extends AppCompatActivity {
     }
 
     private String formatTime(String time) {
-        if (time == null || time.isEmpty()) {
+        if (time == null || time.isEmpty() || "null".equals(time)) {
             return "";
         }
         try {

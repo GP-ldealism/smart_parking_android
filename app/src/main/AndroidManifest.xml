@@ -80,6 +80,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:windowSoftInputMode="adjustPan"
             android:theme="@style/Theme.Smartparkingcloudandroid">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -121,6 +122,14 @@
             android:theme="@style/Theme.Smartparkingcloudandroid" />
         <activity
             android:name=".MyOrderActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Smartparkingcloudandroid" />
+        <activity
+            android:name=".OrderDetailActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Smartparkingcloudandroid" />
+        <activity
+            android:name=".MyCouponActivity"
             android:exported="false"
             android:theme="@style/Theme.Smartparkingcloudandroid" />
         <activity

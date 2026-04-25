@@ -51,6 +51,23 @@ public class ApiUtil {
             applicationContext.startActivity(intent);
         }
     }
+
+    /**
+     * 获取当前用户角色
+     */
+    private static int getCurrentUserRole() {
+        if (applicationContext != null) {
+            return UserManager.getInstance(applicationContext).getRole();
+        }
+        return -1;
+    }
+
+    /**
+     * 判断当前用户是否为管理员
+     */
+    private static boolean isAdmin() {
+        return getCurrentUserRole() == 1; // 1=管理员，0=车主
+    }
     private static OkHttpClient getClient() {
         if (client == null) {
             client = new OkHttpClient.Builder()
