@@ -117,10 +117,6 @@
             android:exported="false"
             android:theme="@style/Theme.Smartparkingcloudandroid" />
         <activity
-            android:name=".WalletActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Smartparkingcloudandroid" />
-        <activity
             android:name=".MyOrderActivity"
             android:exported="false"
             android:theme="@style/Theme.Smartparkingcloudandroid" />

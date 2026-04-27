@@ -31,6 +31,7 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.imageview.ShapeableImageView;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -53,12 +54,11 @@ public class ProfileFragment extends Fragment {
     private TextView tvMemberLevel;
     private TextView tvParkingCount;
     private TextView tvParkingDuration;
+    private TextView tvCarCount;
     private TextView tvTotalAmount;
     private MaterialCardView cardVip;
     private LinearLayout llMyCar;
-    private LinearLayout llMyWallet;
     private LinearLayout llParkingRecord;
-    private LinearLayout llFavorite;
     private LinearLayout llNotification;
     private LinearLayout llOrder;
     private LinearLayout llSettings;
@@ -128,12 +128,11 @@ public class ProfileFragment extends Fragment {
         tvMemberLevel = view.findViewById(R.id.tv_member_level);
         tvParkingCount = view.findViewById(R.id.tv_parking_count);
         tvParkingDuration = view.findViewById(R.id.tv_parking_duration);
+        tvCarCount = view.findViewById(R.id.tv_car_count);
         tvTotalAmount = view.findViewById(R.id.tv_total_amount);
         cardVip = view.findViewById(R.id.card_vip);
         llMyCar = view.findViewById(R.id.ll_my_car);
-        llMyWallet = view.findViewById(R.id.ll_my_wallet);
         llParkingRecord = view.findViewById(R.id.ll_parking_record);
-        llFavorite = view.findViewById(R.id.ll_favorite);
         llNotification = view.findViewById(R.id.ll_notification);
         llOrder = view.findViewById(R.id.ll_order);
         llSettings = view.findViewById(R.id.ll_settings);
@@ -153,6 +152,7 @@ public class ProfileFragment extends Fragment {
 
         loadAvatar();
         loadStatistics();
+        loadCarCount();
 
         ivAvatar.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -174,12 +174,6 @@ public class ProfileFragment extends Fragment {
             }
         });
 
-        llMyWallet.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(getContext(), WalletActivity.class));
-            }
-        });
 
         llParkingRecord.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -188,12 +182,6 @@ public class ProfileFragment extends Fragment {
             }
         });
 
-        llFavorite.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(getContext(), MyFavoriteActivity.class));
-            }
-        });
 
         llNotification.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -403,6 +391,57 @@ public class ProfileFragment extends Fragment {
 
             @Override
             public void onError(String error) {
+            }
+        });
+    }
+
+    private void loadCarCount() {
+        if (getContext() == null) return;
+
+        UserManager userManager = UserManager.getInstance(getContext());
+        if (!userManager.isLoggedIn()) {
+            return;
+        }
+
+        int userId = userManager.getUserId();
+        String token = userManager.getAuthorizationHeader();
+
+        String endpoint = "/userManagement/" + userId + "/plates";
+        ApiUtil.get(endpoint, token, new ApiUtil.ApiCallback() {
+            @Override
+            public void onSuccess(String response) {
+                if (getContext() == null) return;
+                try {
+                    JSONObject jsonResponse = new JSONObject(response);
+                    int code = jsonResponse.optInt("code", -1);
+                    if (code == 20000) {
+                        JSONArray data = jsonResponse.optJSONArray("data");
+                        int carCount;
+                        if (data != null) {
+                            carCount = data.length();
+                        } else {
+                            carCount = 0;
+                        }
+
+                        if (getActivity() != null) {
+                            getActivity().runOnUiThread(() -> {
+                                tvCarCount.setText(carCount + "辆");
+                            });
+                        }
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            }
+
+            @Override
+            public void onError(String error) {
+                if (getContext() == null) return;
+                if (getActivity() != null) {
+                    getActivity().runOnUiThread(() -> {
+                        tvCarCount.setText("0辆");
+                    });
+                }
             }
         });
     }

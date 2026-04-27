@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import cn.gp.smart_parking_cloud.model.ParkingOrder;
+import cn.gp.smart_parking_cloud.model.Coupon;
 import cn.gp.smart_parking_cloud.util.AlipayUtil;
 import cn.gp.smart_parking_cloud.util.ApiUtil;
 import cn.gp.smart_parking_cloud.util.UserManager;
@@ -33,6 +34,9 @@ public class MyOrderActivity extends AppCompatActivity {
     private LinearLayout llOrderList;
     private TextView tvEmpty;
     private List<ParkingOrder> orderList = new ArrayList<>();
+    private List<Coupon> availableCoupons = new ArrayList<>();
+    private Coupon selectedCoupon;
+    private ParkingOrder currentOrder;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -188,7 +192,7 @@ public class MyOrderActivity extends AppCompatActivity {
             tvStatus.setBackgroundResource(R.drawable.bg_status_pending);
             btnPay.setVisibility(View.VISIBLE);
             btnCancel.setVisibility(View.VISIBLE);
-            btnPay.setOnClickListener(v -> startAlipay(order.getId()));
+            btnPay.setOnClickListener(v -> startAlipay(order));
             btnCancel.setOnClickListener(v -> cancelOrder(order.getId()));
         } else if (order.getStatus() == 1 || order.getStatus() == 2) {
             tvStatus.setBackgroundResource(R.drawable.bg_status_success);
@@ -304,11 +308,140 @@ public class MyOrderActivity extends AppCompatActivity {
         });
     }
 
-    private void startAlipay(int orderId) {
+    private void startAlipay(ParkingOrder order) {
+        currentOrder = order;
+        selectedCoupon = null;
         UserManager userManager = UserManager.getInstance(this);
         String token = userManager.getAuthorizationHeader();
 
-        String endpoint = "/api/alipay/mobile/pay?orderId=" + orderId;
+        // 先查询可用优惠券
+        int userId = userManager.getUserId();
+        String endpoint = "/coupon/user/" + userId + "/available";
+        ApiUtil.get(endpoint, token, new ApiUtil.ApiCallback() {
+            @Override
+            public void onSuccess(String response) {
+                try {
+                    JSONObject jsonResponse = new JSONObject(response);
+                    int code = jsonResponse.optInt("code", -1);
+                    if (code == 20000) {
+                        JSONArray data = jsonResponse.optJSONArray("data");
+                        availableCoupons.clear();
+                        if (data != null && data.length() > 0) {
+                            parseCoupons(data);
+                            // 默认选择价值最高的优惠券
+                            selectBestCoupon();
+                        }
+                        runOnUiThread(() -> showCouponSelectionDialog());
+                    } else {
+                        // 没有可用优惠券，直接支付
+                        runOnUiThread(() -> performPayment(null));
+                    }
+                } catch (JSONException e) {
+                    e.printStackTrace();
+                    runOnUiThread(() -> {
+                        Toast.makeText(MyOrderActivity.this, "优惠券查询失败，直接支付", Toast.LENGTH_SHORT).show();
+                        performPayment(null);
+                    });
+                }
+            }
+
+            @Override
+            public void onError(String error) {
+                runOnUiThread(() -> {
+                    Toast.makeText(MyOrderActivity.this, "网络错误，直接支付", Toast.LENGTH_SHORT).show();
+                    performPayment(null);
+                });
+            }
+        });
+    }
+
+    private void parseCoupons(JSONArray data) {
+        for (int i = 0; i < data.length(); i++) {
+            try {
+                JSONObject obj = data.getJSONObject(i);
+                Coupon coupon = new Coupon();
+                coupon.setId(obj.optInt("id", 0));
+                coupon.setName(obj.optString("name", ""));
+                coupon.setType(obj.optInt("type", 0));
+                coupon.setValue(obj.optDouble("value", 0));
+                coupon.setMinAmount(obj.optDouble("minAmount", 0));
+                coupon.setStartTime(obj.optString("startTime", ""));
+                coupon.setEndTime(obj.optString("endTime", ""));
+                coupon.setStatus(obj.optInt("status", 0));
+                coupon.setCode(obj.optString("code", ""));
+                availableCoupons.add(coupon);
+            } catch (JSONException e) {
+                e.printStackTrace();
+            }
+        }
+    }
+
+    private void selectBestCoupon() {
+        if (availableCoupons.isEmpty()) {
+            return;
+        }
+        // 选择价值最高的优惠券
+        Coupon bestCoupon = availableCoupons.get(0);
+        for (Coupon coupon : availableCoupons) {
+            if (coupon.getValue() > bestCoupon.getValue()) {
+                bestCoupon = coupon;
+            }
+        }
+        selectedCoupon = bestCoupon;
+    }
+
+    private void showCouponSelectionDialog() {
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this);
+        builder.setTitle("选择优惠券");
+
+        String[] items = new String[availableCoupons.size() + 1];
+        items[0] = "不使用优惠券";
+        for (int i = 0; i < availableCoupons.size(); i++) {
+            Coupon coupon = availableCoupons.get(i);
+            String discountText = coupon.getType() == 0 ? 
+                "满" + (int)coupon.getMinAmount() + "减" + (int)coupon.getValue() :
+                (int)(coupon.getValue() * 10) + "折";
+            items[i + 1] = coupon.getName() + " - " + discountText;
+        }
+
+        int selectedIndex = 0;
+        if (selectedCoupon != null) {
+            for (int i = 0; i < availableCoupons.size(); i++) {
+                if (availableCoupons.get(i).getId() == selectedCoupon.getId()) {
+                    selectedIndex = i + 1;
+                    break;
+                }
+            }
+        }
+
+        builder.setSingleChoiceItems(items, selectedIndex, (dialog, which) -> {
+            if (which == 0) {
+                selectedCoupon = null;
+            } else {
+                selectedCoupon = availableCoupons.get(which - 1);
+            }
+        });
+
+        builder.setPositiveButton("确定", (dialog, which) -> {
+            performPayment(selectedCoupon);
+        });
+
+        builder.setNegativeButton("取消", (dialog, which) -> {
+            dialog.dismiss();
+        });
+
+        builder.show();
+    }
+
+    private void performPayment(Coupon coupon) {
+        UserManager userManager = UserManager.getInstance(this);
+        String token = userManager.getAuthorizationHeader();
+
+        String endpoint = "/api/alipay/mobile/pay?orderId=" + currentOrder.getId() + "&parkingLotId=" + currentOrder.getParkingLotId();
+        if (coupon != null) {
+            endpoint += "&couponId=" + coupon.getId();
+        }
+
         ApiUtil.post(endpoint, "{}", token, new ApiUtil.ApiCallback() {
             @Override
             public void onSuccess(String response) {
