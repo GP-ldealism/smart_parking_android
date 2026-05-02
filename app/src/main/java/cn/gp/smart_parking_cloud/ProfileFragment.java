@@ -406,7 +406,7 @@ public class ProfileFragment extends Fragment {
         int userId = userManager.getUserId();
         String token = userManager.getAuthorizationHeader();
 
-        String endpoint = "/userManagement/" + userId + "/plates";
+        String endpoint = "/user/" + userId + "/plates";
         ApiUtil.get(endpoint, token, new ApiUtil.ApiCallback() {
             @Override
             public void onSuccess(String response) {

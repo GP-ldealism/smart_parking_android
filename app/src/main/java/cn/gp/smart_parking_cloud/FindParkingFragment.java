@@ -28,7 +28,6 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
-import cn.gp.smart_parking_cloud.model.CarPlate;
 import cn.gp.smart_parking_cloud.model.ParkingLot;
 import cn.gp.smart_parking_cloud.model.ParkingSpace;
 import cn.gp.smart_parking_cloud.model.DataProvider;
@@ -209,6 +208,7 @@ public class FindParkingFragment extends Fragment {
             lot.setTotal(totalSpace);
 
             lot.setScore(item.optDouble("score"));
+            lot.setRating(item.optDouble("score") * 100); // 设置rating用于显示
             lot.setTip(item.optString("tip"));
             lots.add(lot);
         }
@@ -265,7 +265,7 @@ public class FindParkingFragment extends Fragment {
         UserManager userManager = UserManager.getInstance(requireContext());
         String token = userManager.getAuthorizationHeader();
 
-        String endpoint = "/parkingLot/" + parkingLot.getId() + "/free-spaces";
+        String endpoint = "/parkingLot/" + parkingLot.getId() + "/freeSpaces";
         ApiUtil.get(endpoint, token, new ApiUtil.ApiCallback() {
             @Override
             public void onSuccess(String response) {
@@ -336,7 +336,7 @@ public class FindParkingFragment extends Fragment {
         android.util.Log.d("FindParkingFragment", "userId: " + userId + ", token: " + (token != null ? "存在" : "null"));
 
         // 获取可用车辆列表（排除已预约的车辆）
-        String endpoint = "/userManagement/" + userId + "/plates/available";
+        String endpoint = "/user/" + userId + "/plates/available";
         ApiUtil.get(endpoint, token, new ApiUtil.ApiCallback() {
             @Override
             public void onSuccess(String response) {
